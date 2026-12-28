@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '../services/api';
 
 export default function Settings() {
   const { user, setUser, interns, setInterns, fetchAllData } = useAppContext();
@@ -24,7 +25,7 @@ export default function Settings() {
 
   const handleSave = async () => {
       try {
-          const profileRes = await fetch(`http://localhost:5000/api/users/${user.id}/profile`, {
+          const profileRes = await fetch(`${API_BASE_URL}/users/${user.id}/profile`, {
               method: 'PUT',
               headers: { 
                  'Content-Type': 'application/json',
@@ -53,7 +54,7 @@ export default function Settings() {
       if (newPassword !== confirmPassword) return alert('Passwords do not match.');
       
       try {
-         const res = await fetch('http://localhost:5000/api/auth/change-password', {
+         const res = await fetch(`${API_BASE_URL}/auth/change-password`, {
              method: 'POST',
              headers: {
                  'Content-Type': 'application/json',
@@ -70,7 +71,7 @@ export default function Settings() {
          
          // Sync user state
          try {
-             const verifyRes = await fetch('http://localhost:5000/api/auth/verify', {
+             const verifyRes = await fetch(`${API_BASE_URL}/auth/verify`, {
                  headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
              });
              const verifyData = await verifyRes.json();
