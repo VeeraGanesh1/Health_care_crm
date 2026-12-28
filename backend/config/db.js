@@ -2,15 +2,18 @@ const { Pool } = require('pg');
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcrypt');
+const dotenv = require('dotenv');
 
-const dbConfig = {
+dotenv.config({ path: path.join(__dirname, '..', '.env') });
+
+/*const dbConfig = {
   user: process.env.PGUSER || 'postgres',
   host: process.env.PGHOST || 'localhost',
   password: process.env.PGPASSWORD || 'postgres',
   port: process.env.PGPORT || 5432,
   ssl: process.env.PGHOST && process.env.PGHOST !== 'localhost' ? { rejectUnauthorized: false } : false
 };
-const TARGET_DB = process.env.PGDATABASE || 'healthcare_crm';
+const TARGET_DB = process.env.PGDATABASE || 'healthcare_crm';*/
 
 let pool;
 if (process.env.DATABASE_URL) {
@@ -19,7 +22,8 @@ if (process.env.DATABASE_URL) {
     ssl: { rejectUnauthorized: false }
   });
 } else {
-  pool = new Pool({ ...dbConfig, database: TARGET_DB });
+
+    throw new Error("DATABASE_URL not found in environment variables");
 }
 
 async function seedUsers(client) {
@@ -43,7 +47,7 @@ async function seedUsers(client) {
             [u.name, u.email, hash, u.role, u.group_name, u.account_id]
           );
         }
-        console.log(`[Seed] Created user: ${u.email} (${u.password})`);
+        console.log(`[Seed] Created user: ${u.email}`);
       }
     }
   } catch (err) {
@@ -52,34 +56,20 @@ async function seedUsers(client) {
 }
 
 async function initDB() {
+  let client;
   try {
-    if (!process.env.DATABASE_URL) {
-      const tempPool = new Pool({ ...dbConfig, database: 'postgres' });
-      const checkDb = await tempPool.query(`SELECT 1 FROM pg_database WHERE datname='${TARGET_DB}'`);
-      if (checkDb.rowCount === 0) {
-        await tempPool.query(`CREATE DATABASE ${TARGET_DB}`);
-        console.log("Database created successfully");
-      }
-      await tempPool.end();
-    }
-  } catch (err) {
-    console.log("Skipping database creation (likely already exists or permission denied on managed DB):", err.message);
-  }
-
-  try {
-
-    const client = await pool.connect();
+    client = await pool.connect();
     console.log("Database connected successfully");
 
     const initSQL = fs.readFileSync(path.join(__dirname, '..', 'init.sql')).toString();
     await client.query(initSQL);
     console.log("Tables initialized successfully");
 
-    // Optional Reset Mechanism
+   /* // Optional Reset Mechanism
     if (process.env.RESET_DB_USERS === 'true') {
       console.log("[DB] Resetting users table as requested...");
       await client.query('DELETE FROM users');
-    }
+    }*/
 
     await seedUsers(client);
 
@@ -90,7 +80,6 @@ async function initDB() {
     await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS job_type VARCHAR(100)");
     await client.query("ALTER TABLE leads ADD COLUMN IF NOT EXISTS city VARCHAR(100)");
     await client.query("ALTER TABLE demos ADD COLUMN IF NOT EXISTS feedback TEXT");
-    await client.query("ALTER TABLE notifications ADD COLUMN IF NOT EXISTS receiver_id INTEGER REFERENCES users(id) ON DELETE CASCADE");
 
     // MIGRATION: Convert groups to Sales/Technical
     // 1. Migrate Sales (Group 1-5)
@@ -190,10 +179,16 @@ async function initDB() {
       )
     `);
 
-    client.release();
+    await client.query("ALTER TABLE notifications ADD COLUMN IF NOT EXISTS receiver_id INTEGER REFERENCES users(id) ON DELETE CASCADE");
+
   } catch (err) {
     console.error("Database connection failed. Check .env credentials");
     console.error("Database initialization error:", err);
+    throw err;
+  } finally {
+    if (client) {
+      client.release();
+    }
   }
 }
 
