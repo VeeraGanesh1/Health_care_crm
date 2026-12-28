@@ -1,6 +1,6 @@
-const { pool } = require('../config/db');
+import { pool } from '../config/db.js';
 
-module.exports = {
+export default {
   findByEmail: async (email) => {
     const res = await pool.query('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email]);
     return res.rows[0];
@@ -14,8 +14,8 @@ module.exports = {
     return res.rows;
   },
   findInternsByGroup: async (groupName) => {
-    const query = groupName === 'All Groups' || !groupName 
-      ? "SELECT id, name, job_type FROM users WHERE role='intern' AND is_active = true" 
+    const query = groupName === 'All Groups' || !groupName
+      ? "SELECT id, name, job_type FROM users WHERE role='intern' AND is_active = true"
       : "SELECT id, name, job_type FROM users WHERE role='intern' AND group_name=$1 AND is_active = true";
     const params = groupName && groupName !== 'All Groups' ? [groupName] : [];
     const res = await pool.query(query, params);
@@ -34,7 +34,7 @@ module.exports = {
   },
   updatePassword: async (id, hash, attempts, forceChange) => {
     await pool.query(
-      "UPDATE users SET password_hash = $1, password_attempts = $2, force_password_change = $3 WHERE id = $4", 
+      'UPDATE users SET password_hash = $1, password_attempts = $2, force_password_change = $3 WHERE id = $4',
       [hash, attempts, forceChange, id]
     );
   },

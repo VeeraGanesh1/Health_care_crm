@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { useNavigate } from 'react-router-dom';
-import { API_BASE_URL } from '../services/api';
+import { api } from '../services/api';
 
 export default function Settings() {
   const { user, setUser, interns, setInterns, fetchAllData } = useAppContext();
@@ -25,25 +25,16 @@ export default function Settings() {
 
   const handleSave = async () => {
       try {
-          const profileRes = await fetch(`${API_BASE_URL}/users/${user.id}/profile`, {
-              method: 'PUT',
-              headers: { 
-                 'Content-Type': 'application/json',
-                 'Authorization': `Bearer ${localStorage.getItem('token')}` 
-              },
-              body: JSON.stringify({ name, gender })
-          });
-          
-          if (profileRes.ok) {
+          const profileRes = await api.updateProfile(user.id, { name, gender });
+          if (profileRes?.success) {
               await fetchAllData();
               alert('Profile updated and synced successfully!');
           } else {
-              const errData = await profileRes.json();
-              alert(`Failed to update: ${errData.message || 'Server error'}`);
+              alert(`Failed to update: ${profileRes?.message || 'Server error'}`);
           }
       } catch (err) {
-          console.error(err);
-          alert('Sync failed. Please check your connection.');
+          console.error('[Settings] Profile update failed:', err.userMessage || err.message);
+          alert(err.userMessage || 'Sync failed. Please check your connection.');
       }
   };
 
@@ -54,35 +45,25 @@ export default function Settings() {
       if (newPassword !== confirmPassword) return alert('Passwords do not match.');
       
       try {
-         const res = await fetch(`${API_BASE_URL}/auth/change-password`, {
-             method: 'POST',
-             headers: {
-                 'Content-Type': 'application/json',
-                 'Authorization': `Bearer ${localStorage.getItem('token')}`
-             },
-             body: JSON.stringify({ newPassword })
-         });
-         const data = await res.json();
-         if (!res.ok) throw new Error(data.error);
-         
-         alert(`Password changed successfully! Attempts remaining: ${data.remaining_attempts}`);
+         const data = await api.changePassword(newPassword);
+         if (!data?.success) throw new Error(data?.message || 'Password update failed');
+
+         const remaining = data.data?.remaining_attempts ?? data.remaining_attempts;
+         alert(`Password changed successfully! Attempts remaining: ${remaining}`);
          setNewPassword('');
          setConfirmPassword('');
          
          // Sync user state
          try {
-             const verifyRes = await fetch(`${API_BASE_URL}/auth/verify`, {
-                 headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-             });
-             const verifyData = await verifyRes.json();
-             if (verifyRes.ok && verifyData.valid) {
-                 setUser(prev => ({ ...prev, ...verifyData.user }));
+             const verifyData = await api.verifyToken();
+             if (verifyData?.success && verifyData.data?.valid) {
+                 setUser(prev => ({ ...prev, ...verifyData.data.user }));
              }
          } catch (err) {
-             console.error(err);
+             console.error('[Settings] Session refresh failed:', err.userMessage || err.message);
          }
       } catch (err) {
-         alert(`Error: ${err.message}`);
+         alert(`Error: ${err.userMessage || err.message}`);
       }
   };
 

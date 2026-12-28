@@ -1,4 +1,4 @@
-const notificationRepo = require('../repositories/notificationRepo');
+import notificationRepo from '../repositories/notificationRepo.js';
 
 class NotificationService {
   async createNotification(data, clientParam = null) {
@@ -30,4 +30,4 @@ class NotificationService {
   }
 }
 
-module.exports = new NotificationService();
+export default new NotificationService();

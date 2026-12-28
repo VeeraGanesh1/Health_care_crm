@@ -1,0 +1,106 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+
+process.env.NODE_ENV = 'test';
+process.env.CROSS_ORIGIN = 'https://healthcarecrm-rh8fswke9-gani-0b4b.vercel.app/';
+
+// Ensure DATABASE_URL & JWT_SECRET are present even in offline unit runs
+const hasRealDb = Boolean(process.env.DATABASE_URL);
+if (!process.env.DATABASE_URL) {
+  process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:5432/test_db';
+}
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = 'unit-test-secret-do-not-use-in-prod';
+}
+
+const { default: app } = await import('../server.js');
+
+let server;
+let baseUrl;
+
+before(async () => {
+  await new Promise((resolve) => {
+    server = app.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      baseUrl = `http://127.0.0.1:${addr.port}`;
+      resolve();
+    });
+  });
+});
+
+after(async () => {
+  if (server) {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('GET / returns HTTP 200 health status', async () => {
+  const res = await fetch(`${baseUrl}/`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.status, 'OK');
+  assert.equal(typeof body.message, 'string');
+});
+
+test('Unknown route returns HTTP 404 JSON', async () => {
+  const res = await fetch(`${baseUrl}/auth/login`, { method: 'POST' });
+  assert.equal(res.status, 404);
+  const body = await res.json();
+  assert.equal(body.success, false);
+  assert.match(body.message, /Route not found/i);
+});
+
+test('Malformed JSON request body returns HTTP 400 JSON', async () => {
+  const res = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{"email": "bad-json'
+  });
+  assert.equal(res.status, 400);
+  const body = await res.json();
+  assert.equal(body.success, false);
+  assert.match(body.message, /Invalid JSON/i);
+});
+
+test('POST /api/auth/login with missing credentials returns HTTP 400', async () => {
+  const res = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({})
+  });
+  assert.equal(res.status, 400);
+  const body = await res.json();
+  assert.equal(body.success, false);
+});
+
+test('GET /api/auth/verify without token returns HTTP 401', async () => {
+  const res = await fetch(`${baseUrl}/api/auth/verify`);
+  assert.equal(res.status, 401);
+  const body = await res.json();
+  assert.equal(body.success, false);
+});
+
+test('GET /api/auth/verify with invalid token returns HTTP 401', async () => {
+  const res = await fetch(`${baseUrl}/api/auth/verify`, {
+    headers: { Authorization: 'Bearer not-a-valid-token' }
+  });
+  assert.equal(res.status, 401);
+  const body = await res.json();
+  assert.equal(body.success, false);
+});
+
+test('CORS allows normalized CROSS_ORIGIN and blocks unauthorized origin', async () => {
+  const allowedOrigin = 'https://healthcarecrm-rh8fswke9-gani-0b4b.vercel.app';
+  const okRes = await fetch(`${baseUrl}/`, {
+    headers: { Origin: allowedOrigin }
+  });
+  assert.equal(okRes.headers.get('access-control-allow-origin'), allowedOrigin);
+
+  const blockedRes = await fetch(`${baseUrl}/`, {
+    headers: { Origin: 'https://evil-example.com' }
+  });
+  assert.equal(blockedRes.headers.get('access-control-allow-origin'), null);
+
+  // Confirm DB flag was evaluated cleanly
+  assert.equal(typeof hasRealDb, 'boolean');
+});

@@ -1,27 +1,41 @@
-const jwt = require('jsonwebtoken');
-const userRepo = require('../repositories/userRepo');
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_12345';
+import jwt from 'jsonwebtoken';
+import userRepo from '../repositories/userRepo.js';
+import { AppError } from './errorHandler.js';
 
-const authenticateToken = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  
-  if (!token) return res.status(401).json({ success: false, message: 'Access denied, token missing' });
-
-  jwt.verify(token, JWT_SECRET, async (err, decoded) => {
-    if (err) return res.status(403).json({ success: false, message: 'Invalid token' });
-    
-    try {
-      const user = await userRepo.findById(decoded.id);
-      if (!user || user.is_active === false) {
-        return res.status(403).json({ success: false, message: 'Your account has been disabled. Please contact admin.' });
-      }
-      req.user = user;
-      next();
-    } catch (dbErr) {
-      return res.status(500).json({ success: false, message: 'Internal server error' });
-    }
-  });
+export const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new AppError('JWT_SECRET is not configured on the server.', 500, 'CONFIG_ERROR');
+  }
+  return secret;
 };
 
-module.exports = authenticateToken;
+const authenticateToken = async (req, res, next) => {
+  try {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+
+    if (!token) {
+      return next(new AppError('Access denied, token missing.', 401, 'TOKEN_MISSING'));
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(token, getJwtSecret());
+    } catch (err) {
+      return next(err);
+    }
+
+    const user = await userRepo.findById(decoded.id);
+    if (!user || user.is_active === false) {
+      return next(new AppError('Your account has been disabled. Please contact admin.', 403, 'ACCOUNT_DISABLED'));
+    }
+
+    req.user = user;
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
+export default authenticateToken;

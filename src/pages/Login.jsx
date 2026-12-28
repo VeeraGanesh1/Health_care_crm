@@ -11,33 +11,50 @@ export default function Login() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    if (email.trim() && password.trim()) {
-      try {
-        const res = await api.login(email, password);
-        
-        if (res.success) {
-          const { token, user } = res.data;
-          localStorage.setItem("token", token);
-          localStorage.setItem("user", JSON.stringify(user));
-          setUser(user);
-          
-          if (user.force_password_change) {
-            navigate('/settings');
-          } else if (user.role === 'admin') {
-            navigate('/admin');
-          } else {
-            navigate('/dashboard');
-          }
-        } else {
-          alert(res.message || "Login failed");
-        }
-      } catch (err) {
-        let errorMsg = "Login failed: Could not connect to the server. Please check your network or server URL.";
-        if (err.response) {
-            errorMsg = err.response?.data?.message || "Login failed: Invalid email or password.";
-        }
-        alert(errorMsg);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      alert('Please enter both email and password.');
+      return;
+    }
+
+    try {
+      const res = await api.login(trimmedEmail, password);
+
+      if (!res || typeof res !== 'object' || typeof res.success !== 'boolean') {
+        console.error('[Login] Unexpected response format from server:', {
+          type: typeof res
+        });
+        alert('Login failed: Received an unexpected response from the server.');
+        return;
       }
+
+      if (res.success && res.data?.token && res.data?.user) {
+        const { token, user } = res.data;
+        localStorage.setItem("token", token);
+        localStorage.setItem("user", JSON.stringify(user));
+        setUser(user);
+
+        if (user.force_password_change) {
+          navigate('/settings');
+        } else if (user.role === 'admin') {
+          navigate('/admin');
+        } else {
+          navigate('/dashboard');
+        }
+      } else {
+        alert(res.message || "Login failed: Invalid response from server.");
+      }
+    } catch (err) {
+      const errorMsg =
+        err.userMessage ||
+        err.response?.data?.message ||
+        "Login failed: Unable to connect to the server.";
+      console.error('[Login] Sign-in failed:', {
+        category: err.errorCategory || 'UNKNOWN',
+        status: err.response?.status || null,
+        message: errorMsg
+      });
+      alert(errorMsg);
     }
   };
 

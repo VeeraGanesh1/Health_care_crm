@@ -1,29 +1,67 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
+import { initDB } from './config/db.js';
+import { notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
+
+import authRoutes from './routes/auth.js';
+import userRoutes from './routes/users.js';
+import leadRoutes from './routes/leads.js';
+import demoRoutes from './routes/demos.js';
+import activityRoutes from './routes/activity.js';
+import performanceRoutes from './routes/performance.js';
+import reportRoutes from './routes/reports.js';
+import techTeamRoutes from './routes/techTeam.js';
+import notificationRoutes from './routes/notifications.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const normalizeOrigin = (value) => String(value || '').trim().replace(/\/+$/, '');
+
+const buildAllowedOrigins = () => {
+  const configured = (process.env.CROSS_ORIGIN || '')
+    .split(',')
+    .map(normalizeOrigin)
+    .filter(Boolean);
+
+  const devOrigins =
+    process.env.NODE_ENV === 'production'
+      ? []
+      : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:3000'];
+
+  return [...new Set([...configured, ...devOrigins])];
+};
 
 const app = express();
+app.set('trust proxy', 1);
 
-const allowedOrigins = [
-  process.env.CROSS_ORIGIN,
-  process.env.VITE_API_URL
-]
-  .flatMap(origin => (origin || '').split(','))
-  .map(origin => origin.trim().replace(/\/+$/, ''))
-  .filter(Boolean);
+const allowedOrigins = buildAllowedOrigins();
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (!origin) {
       return callback(null, true);
     }
+    const normalized = normalizeOrigin(origin);
+    if (allowedOrigins.includes(normalized)) {
+      return callback(null, true);
+    }
+    console.warn(`[CORS] Blocked origin: ${normalized} | Allowed origins: ${allowedOrigins.join(', ') || '(none)'}`);
     return callback(null, false);
-  }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
 }));
+
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
-app.use('/uploads', express.static('uploads'));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
 app.get('/', (req, res) => {
   res.status(200).json({
     message: 'Health Care CRM API is running',
@@ -31,33 +69,50 @@ app.get('/', (req, res) => {
   });
 });
 
-const { initDB } = require('./config/db');
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/leads', leadRoutes);
+app.use('/api/demos', demoRoutes);
+app.use('/api/activity', activityRoutes);
+app.use('/api/admin', userRoutes);
+app.use('/api/performance', performanceRoutes);
+app.use('/api/reports', reportRoutes);
+app.use('/api/tech-team', techTeamRoutes);
+app.use('/api/notifications', notificationRoutes);
 
-const startServer = async () => {
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[UnhandledRejection]', reason instanceof Error ? reason.message : reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[UncaughtException]', err.message);
+  process.exit(1);
+});
+
+export const startServer = async () => {
   try {
     await initDB();
 
-    app.use('/api/auth', require('./routes/auth'));
-    app.use('/api/users', require('./routes/users'));
-    app.use('/api/leads', require('./routes/leads'));
-    app.use('/api/demos', require('./routes/demos'));
-    app.use('/api/activity', require('./routes/activity'));
-    app.use('/api/admin', require('./routes/users'));
-    app.use('/api/performance', require('./routes/performance'));
-    app.use('/api/reports', require('./routes/reports'));
-    app.use('/api/tech-team', require('./routes/techTeam'));
-    app.use('/api/notifications', require('./routes/notifications'));
-
     const PORT = process.env.PORT || 5000;
-
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
+      console.log(`[CORS] Allowed origins: ${allowedOrigins.join(', ') || '(none)'}`);
+      console.log(`[Config] JWT_SECRET configured: ${Boolean(process.env.JWT_SECRET)}`);
     });
-
+    return server;
   } catch (error) {
-    console.error('Failed to start server:', error);
+    console.error('Failed to start server:', error.message);
     process.exit(1);
   }
 };
 
-startServer();
+// Only start listening when executed directly (allows importing `app` in tests)
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (isDirectRun) {
+  startServer();
+}
+
+export default app;

@@ -1,15 +1,16 @@
-const express = require('express');
-const router = express.Router();
-const authenticateToken = require('../middlewares/auth');
-const reportService = require('../services/reportService');
+import express from 'express';
+import authenticateToken from '../middlewares/auth.js';
+import reportService from '../services/reportService.js';
 
-router.get('/', authenticateToken, async (req, res) => {
-    try {
-        const data = await reportService.getInternReport(req.user, req.query);
-        res.json({ success: true, data });
-    } catch (err) {
-        res.status(500).json({ success: false, message: 'Failed to fetch report' });
-    }
+const router = express.Router();
+
+router.get('/', authenticateToken, async (req, res, next) => {
+  try {
+    const data = await reportService.getInternReport(req.user, req.query);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 });
 
-module.exports = router;
+export default router;

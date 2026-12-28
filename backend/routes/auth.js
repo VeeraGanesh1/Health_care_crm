@@ -1,60 +1,65 @@
-const express = require('express');
+import express from 'express';
+import authService from '../services/authService.js';
+import authenticateToken from '../middlewares/auth.js';
+import { AppError } from '../middlewares/errorHandler.js';
+
 const router = express.Router();
-const authService = require('../services/authService');
-const authenticateToken = require('../middlewares/auth');
 
-router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password) return res.status(400).json({ success: false, message: 'Email and password are required' });
-
+router.post('/login', async (req, res, next) => {
   try {
-    const data = await authService.login(email, password);
+    const { email, password } = req.body || {};
+
+    if (!email || !password || typeof email !== 'string' || typeof password !== 'string') {
+      return next(new AppError('Email and password are required.', 400, 'VALIDATION_ERROR'));
+    }
+
+    if (!email.trim() || !password) {
+      return next(new AppError('Email and password cannot be empty.', 400, 'VALIDATION_ERROR'));
+    }
+
+    const data = await authService.login(email.trim(), password);
     res.json({
-        success: true,
-        data: {
-            message: 'Login successful', 
-            ...data
-        }
+      success: true,
+      data: {
+        message: 'Login successful',
+        ...data
+      }
     });
   } catch (error) {
-    console.error('Login error:', error.message);
-    const status = error.message.includes('User not found') || error.message.includes('Incorrect password') || error.message.includes('disabled') ? 401 : 500;
-    res.status(status).json({ success: false, message: error.message || 'Internal server error' });
+    next(error);
   }
 });
 
-router.get('/verify', authenticateToken, async (req, res) => {
+router.get('/verify', authenticateToken, async (req, res, next) => {
   try {
     const user = await authService.verifyUser(req.user.id);
     res.json({ success: true, data: { valid: true, user } });
   } catch (err) {
-    const status = err.message === 'User not found' ? 404 : (err.message === 'Account disabled' ? 403 : 500);
-    res.status(status).json({ success: false, message: err.message || 'Internal server error' });
+    next(err);
   }
 });
 
-router.post('/logout', authenticateToken, async (req, res) => {
+router.post('/logout', authenticateToken, async (req, res, next) => {
   try {
     await authService.logout(req.user.id);
     res.json({ success: true, data: { message: 'Logged out successfully' } });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    next(err);
   }
 });
 
-router.post('/change-password', authenticateToken, async (req, res) => {
-  const { newPassword } = req.body;
-  if (!newPassword || newPassword.length < 8) {
-      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters and contain letters and numbers.' });
-  }
-
+router.post('/change-password', authenticateToken, async (req, res, next) => {
   try {
-      const remaining = await authService.changePassword(req.user.id, newPassword);
-      res.json({ success: true, data: { message: 'Password updated successfully', remaining_attempts: remaining } });
+    const { newPassword } = req.body || {};
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+      return next(new AppError('Password must be at least 8 characters and contain letters and numbers.', 400, 'VALIDATION_ERROR'));
+    }
+
+    const remaining = await authService.changePassword(req.user.id, newPassword);
+    res.json({ success: true, data: { message: 'Password updated successfully', remaining_attempts: remaining } });
   } catch (err) {
-      const status = err.message.includes('not found') ? 404 : (err.message.includes('exceeded') ? 403 : 500);
-      res.status(status).json({ success: false, message: err.message || 'Internal server error' });
+    next(err);
   }
 });
 
-module.exports = router;
+export default router;

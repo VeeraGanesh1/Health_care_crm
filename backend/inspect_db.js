@@ -1,8 +1,12 @@
+import 'dotenv/config';
+import pg from 'pg';
 
-require('dotenv').config();
-const { Pool } = require('pg');
+const { Pool } = pg;
 
-// Neon database connection
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL not found in environment variables');
+}
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
@@ -10,9 +14,8 @@ const pool = new Pool({
 
 async function main() {
   try {
-    console.log("Connecting to Neon database...");
+    console.log('Connecting to Neon database...');
 
-    // Check users table columns
     const columnsRes = await pool.query(`
       SELECT column_name, data_type, is_nullable
       FROM information_schema.columns
@@ -26,25 +29,23 @@ async function main() {
         .join('\n')
     );
 
-    // Check existing users
     const usersRes = await pool.query(
-      "SELECT id, name, email, role, account_id, is_active FROM users;"
+      'SELECT id, name, email, role, account_id, is_active FROM users;'
     );
 
-    console.log("\nExisting users:");
+    console.log('\nExisting users:');
     console.log(usersRes.rows);
 
-    // Test insert
-    console.log("\nTesting insertion...");
+    console.log('\nTesting insertion...');
 
     const testUser = {
-      name: "Test Intern",
-      email: "test_intern_" + Date.now() + "@test.com",
-      password_hash: "$2b$10$xyz",
-      role: "intern",
-      group_name: "Sales",
+      name: 'Test Intern',
+      email: 'test_intern_' + Date.now() + '@test.com',
+      password_hash: '$2b$10$xyz',
+      role: 'intern',
+      group_name: 'Sales',
       job_type: null,
-      account_id: "INT_TEST_" + Date.now()
+      account_id: 'INT_TEST_' + Date.now()
     };
 
     const insertRes = await pool.query(
@@ -63,19 +64,14 @@ async function main() {
       ]
     );
 
-    console.log("Insert success, new ID:", insertRes.rows[0].id);
+    console.log('Insert success, new ID:', insertRes.rows[0].id);
 
-    // Clean up test user
-    await pool.query(
-      "DELETE FROM users WHERE id = $1",
-      [insertRes.rows[0].id]
-    );
+    await pool.query('DELETE FROM users WHERE id = $1', [insertRes.rows[0].id]);
 
-    console.log("Cleaned up test user.");
-
+    console.log('Cleaned up test user.');
   } catch (err) {
-    console.error("ERROR DETECTED:");
-    console.error(err);
+    console.error('ERROR DETECTED:');
+    console.error(err.message);
   } finally {
     await pool.end();
   }

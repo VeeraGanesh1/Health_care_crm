@@ -1,13 +1,16 @@
-const express = require('express');
-const router = express.Router();
-const activityService = require('../services/activityService');
-const authenticateToken = require('../middlewares/auth');
+import express from 'express';
+import activityService from '../services/activityService.js';
+import authenticateToken from '../middlewares/auth.js';
 
-router.get('/', authenticateToken, async (req, res) => {
+const router = express.Router();
+
+router.get('/', authenticateToken, async (req, res, next) => {
   try {
     const result = await activityService.getActivities();
     res.json({ success: true, data: result });
-  } catch (err) { res.status(500).json({ success: false, message: 'Internal error' }); }
+  } catch (err) {
+    next(err);
+  }
 });
 
-module.exports = router;
+export default router;

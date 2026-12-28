@@ -1,4 +1,4 @@
-const { pool } = require('../config/db');
+import { pool } from '../config/db.js';
 
 class NotificationRepo {
   async createNotification(data, clientParam = null) {
@@ -30,7 +30,7 @@ class NotificationRepo {
     }
 
     query += ` ORDER BY n.created_at DESC`;
-    
+
     const res = await pool.query(query, params);
     return res.rows;
   }
@@ -61,7 +61,7 @@ class NotificationRepo {
     }
 
     const res = await pool.query(query, params);
-    return parseInt(res.rows[0].count);
+    return parseInt(res.rows[0].count, 10);
   }
 
   async deleteNotification(id, role, userId) {
@@ -81,4 +81,4 @@ class NotificationRepo {
   }
 }
 
-module.exports = new NotificationRepo();
+export default new NotificationRepo();

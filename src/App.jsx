@@ -30,6 +30,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<Login />} />
+      <Route path="/login" element={<Navigate to="/" replace />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
           {/* CRM Intern & Admin Shared */}

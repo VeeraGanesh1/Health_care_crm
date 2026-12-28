@@ -1,72 +1,81 @@
-const express = require('express');
-const router = express.Router();
-const userService = require('../services/userService');
-const authenticateToken = require('../middlewares/auth');
+import express from 'express';
+import userService from '../services/userService.js';
+import authenticateToken from '../middlewares/auth.js';
+import { AppError } from '../middlewares/errorHandler.js';
 
-router.get('/', authenticateToken, async (req, res) => {
+const router = express.Router();
+
+router.get('/', authenticateToken, async (req, res, next) => {
   try {
     const result = await userService.getUsers(req.user);
     res.json({ success: true, data: result });
-  } catch (err) { res.status(500).json({ success: false, message: 'Internal error' }); }
-});
-
-router.post('/', authenticateToken, async (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ success: false, message: 'Forbidden' });
-  try {
-    const result = await userService.createUser(req.body);
-    res.json({ success: true, data: result });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Failed to create user' });
+    next(err);
   }
 });
 
-router.put('/:id/group', authenticateToken, async (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ success: false, message: 'Forbidden' });
+router.post('/', authenticateToken, async (req, res, next) => {
+  if (req.user.role !== 'admin') return next(new AppError('Forbidden', 403, 'FORBIDDEN'));
   try {
-    const { group_name, job_type } = req.body;
+    const body = req.body || {};
+    if (!body.name || !body.email || !body.password) {
+      return next(new AppError('Name, email, and password are required.', 400, 'VALIDATION_ERROR'));
+    }
+    const result = await userService.createUser(body);
+    res.status(201).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/:id/group', authenticateToken, async (req, res, next) => {
+  if (req.user.role !== 'admin') return next(new AppError('Forbidden', 403, 'FORBIDDEN'));
+  try {
+    const { group_name, job_type } = req.body || {};
     const result = await userService.updateGroup(req.params.id, group_name, job_type);
-    if (!result) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!result) return next(new AppError('User not found.', 404, 'USER_NOT_FOUND'));
     res.json({ success: true, data: result });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Failed to update group' });
+    next(err);
   }
 });
 
-router.put('/:id/profile', authenticateToken, async (req, res) => {
+router.put('/:id/profile', authenticateToken, async (req, res, next) => {
   const { id } = req.params;
-  const { name, gender } = req.body;
-  if (req.user.id !== parseInt(id) && req.user.role !== 'admin') {
-    return res.status(403).json({ success: false, message: 'Forbidden' });
+  const { name, gender } = req.body || {};
+  if (req.user.id !== parseInt(id, 10) && req.user.role !== 'admin') {
+    return next(new AppError('Forbidden', 403, 'FORBIDDEN'));
   }
   try {
     const result = await userService.updateProfile(id, name, gender);
-    if (!result) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!result) return next(new AppError('User not found.', 404, 'USER_NOT_FOUND'));
     res.json({ success: true, data: result });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Failed to update profile' });
+    next(err);
   }
 });
 
-router.put('/:id/deactivate', authenticateToken, async (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ success: false, message: 'Forbidden' });
+router.put('/:id/deactivate', authenticateToken, async (req, res, next) => {
+  if (req.user.role !== 'admin') return next(new AppError('Forbidden', 403, 'FORBIDDEN'));
   try {
     await userService.deactivateUser(req.user.id, req.params.id);
     res.json({ success: true, data: { message: 'User deactivated successfully' } });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Failed to deactivate user' });
+    next(err);
   }
 });
 
-router.put('/reset-password/:id', authenticateToken, async (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ success: false, message: 'Forbidden' });
+router.put('/reset-password/:id', authenticateToken, async (req, res, next) => {
+  if (req.user.role !== 'admin') return next(new AppError('Forbidden', 403, 'FORBIDDEN'));
   try {
-    const response = await userService.resetPassword(req.user.id, req.params.id, req.body.newPassword);
-    const data = { message: "Password reset successful" };
+    const { newPassword } = req.body || {};
+    const response = await userService.resetPassword(req.user.id, req.params.id, newPassword);
+    const data = { message: 'Password reset successful' };
     if (response.tempPassword) data.tempPassword = response.tempPassword;
     res.json({ success: true, data });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Failed to reset password' });
+    next(err);
   }
 });
 
-module.exports = router;
+export default router;

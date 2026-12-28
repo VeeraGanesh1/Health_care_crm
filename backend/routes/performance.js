@@ -1,16 +1,18 @@
-const express = require('express');
-const router = express.Router();
-const performanceService = require('../services/performanceService');
-const authenticateToken = require('../middlewares/auth');
+import express from 'express';
+import performanceService from '../services/performanceService.js';
+import authenticateToken from '../middlewares/auth.js';
+import { AppError } from '../middlewares/errorHandler.js';
 
-router.get('/', authenticateToken, async (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ success: false, message: 'Forbidden' });
+const router = express.Router();
+
+router.get('/', authenticateToken, async (req, res, next) => {
+  if (req.user.role !== 'admin') return next(new AppError('Forbidden', 403, 'FORBIDDEN'));
   try {
     const result = await performanceService.getPerformance();
     res.json({ success: true, data: result });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Internal error' });
+    next(err);
   }
 });
 
-module.exports = router;
+export default router;

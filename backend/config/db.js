@@ -1,19 +1,16 @@
-const { Pool } = require('pg');
-const fs = require('fs');
-const path = require('path');
-const bcrypt = require('bcrypt');
-const dotenv = require('dotenv');
+import pg from 'pg';
+import fs from 'fs';
+import path from 'path';
+import bcrypt from 'bcrypt';
+import dotenv from 'dotenv';
+import { fileURLToPath } from 'url';
+
+const { Pool } = pg;
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
-
-/*const dbConfig = {
-  user: process.env.PGUSER || 'postgres',
-  host: process.env.PGHOST || 'localhost',
-  password: process.env.PGPASSWORD || 'postgres',
-  port: process.env.PGPORT || 5432,
-  ssl: process.env.PGHOST && process.env.PGHOST !== 'localhost' ? { rejectUnauthorized: false } : false
-};
-const TARGET_DB = process.env.PGDATABASE || 'healthcare_crm';*/
 
 let pool;
 if (process.env.DATABASE_URL) {
@@ -22,8 +19,7 @@ if (process.env.DATABASE_URL) {
     ssl: { rejectUnauthorized: false }
   });
 } else {
-
-    throw new Error("DATABASE_URL not found in environment variables");
+  throw new Error('DATABASE_URL not found in environment variables');
 }
 
 async function seedUsers(client) {
@@ -55,42 +51,33 @@ async function seedUsers(client) {
   }
 }
 
-async function initDB() {
+export async function initDB() {
   let client;
   try {
     client = await pool.connect();
-    console.log("Database connected successfully");
+    console.log('Database connected successfully');
 
-    const initSQL = fs.readFileSync(path.join(__dirname, '..', 'init.sql')).toString();
+    const initSQL = fs.readFileSync(path.join(__dirname, '..', 'init.sql'), 'utf8');
     await client.query(initSQL);
-    console.log("Tables initialized successfully");
-
-   /* // Optional Reset Mechanism
-    if (process.env.RESET_DB_USERS === 'true') {
-      console.log("[DB] Resetting users table as requested...");
-      await client.query('DELETE FROM users');
-    }*/
+    console.log('Tables initialized successfully');
 
     await seedUsers(client);
 
-    await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_attempts INTEGER DEFAULT 0");
-    await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS gender VARCHAR(20)");
-    await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS force_password_change BOOLEAN DEFAULT TRUE");
-    await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE");
-    await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS job_type VARCHAR(100)");
-    await client.query("ALTER TABLE leads ADD COLUMN IF NOT EXISTS city VARCHAR(100)");
-    await client.query("ALTER TABLE demos ADD COLUMN IF NOT EXISTS feedback TEXT");
+    await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS password_attempts INTEGER DEFAULT 0');
+    await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS gender VARCHAR(20)');
+    await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS force_password_change BOOLEAN DEFAULT TRUE');
+    await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE');
+    await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS job_type VARCHAR(100)');
+    await client.query('ALTER TABLE leads ADD COLUMN IF NOT EXISTS city VARCHAR(100)');
+    await client.query('ALTER TABLE demos ADD COLUMN IF NOT EXISTS feedback TEXT');
 
     // MIGRATION: Convert groups to Sales/Technical
-    // 1. Migrate Sales (Group 1-5)
     await client.query(`
       UPDATE users 
       SET group_name = 'Sales' 
       WHERE group_name IN ('Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5')
     `);
 
-    // 2. Migrate Technical (All others)
-    // We preserve the old group name as job_type if it wasn't already set
     await client.query(`
       UPDATE users 
       SET job_type = group_name, group_name = 'Technical' 
@@ -179,11 +166,9 @@ async function initDB() {
       )
     `);
 
-    await client.query("ALTER TABLE notifications ADD COLUMN IF NOT EXISTS receiver_id INTEGER REFERENCES users(id) ON DELETE CASCADE");
-
+    await client.query('ALTER TABLE notifications ADD COLUMN IF NOT EXISTS receiver_id INTEGER REFERENCES users(id) ON DELETE CASCADE');
   } catch (err) {
-    console.error("Database connection failed. Check .env credentials");
-    console.error("Database initialization error:", err);
+    console.error('Database initialization error:', err.message);
     throw err;
   } finally {
     if (client) {
@@ -192,22 +177,21 @@ async function initDB() {
   }
 }
 
-module.exports = {
-  pool,
-  initDB,
-  getClient: async () => await pool.connect(),
-  runTransaction: async (callback) => {
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const result = await callback(client);
-      await client.query('COMMIT');
-      return result;
-    } catch (e) {
-      await client.query('ROLLBACK');
-      throw e;
-    } finally {
-      client.release();
-    }
+export { pool };
+
+export const getClient = async () => pool.connect();
+
+export const runTransaction = async (callback) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await callback(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
   }
 };

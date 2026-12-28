@@ -1,5 +1,5 @@
-const techRepo = require('../repositories/techRepo');
-const notificationService = require('./notificationService');
+import techRepo from '../repositories/techRepo.js';
+import notificationService from './notificationService.js';
 
 class TechService {
   async getOverview() {
@@ -29,9 +29,6 @@ class TechService {
   async getGroupDetails(id) {
     const group = await techRepo.getGroupById(id);
     if (!group) return null;
-
-    // In a real scenario, we might want tasks and members for this specific group
-    // For now, let's just return the group
     return group;
   }
 
@@ -54,7 +51,6 @@ class TechService {
     const task = await techRepo.createTask(data);
     await techRepo.logActivity(adminId, 'Created Task', `Task "${data.title}" was assigned.`);
 
-    // Notify intern
     if (data.assigned_to_id) {
       await notificationService.createNotification({
         type: 'tech_task_assigned',
@@ -73,8 +69,7 @@ class TechService {
     const task = await techRepo.updateTask(id, data);
     await techRepo.logActivity(adminId, 'Updated Task', `Task "${data.title}" was modified.`);
 
-    // Notify intern
-    if (task.assigned_to_id) {
+    if (task && task.assigned_to_id) {
       await notificationService.createNotification({
         type: 'tech_task_updated',
         task_id: task.id,
@@ -110,7 +105,6 @@ class TechService {
     if (!task) return null;
     const comments = await techRepo.getCommentsByTaskId(id);
     await techRepo.markCommentsAsRead(id, userId);
-    // Also mark the task as read for the current role
     await techRepo.markTaskAsRead(id, role);
     return { ...task, comments };
   }
@@ -121,8 +115,8 @@ class TechService {
 
   async updateTaskStatus(id, status, userId, userName, role) {
     const task = await techRepo.updateTaskStatus(id, status);
+    if (!task) return null;
 
-    // Set unread flags based on status change
     if (status === 'Review' && role !== 'admin') {
       await techRepo.setUnreadFlag(id, 'admin', true);
     } else if (status === 'Ongoing' && role === 'admin') {
@@ -133,7 +127,6 @@ class TechService {
 
     await techRepo.logActivity(userId, 'Updated Task Status', `${userName} moved task "${task.title}" to ${status}.`);
 
-    // Create notification for admin if intern submits for review
     if (status === 'Review' && role !== 'admin') {
       await notificationService.createNotification({
         type: 'tech_review',
@@ -145,7 +138,6 @@ class TechService {
       });
     }
 
-    // Create notification for intern if admin updates status
     if (role === 'admin' && task.assigned_to_id) {
       let title = 'Task Status Updated';
       let message = '';
@@ -165,8 +157,8 @@ class TechService {
         sender_id: userId,
         receiver_id: task.assigned_to_id,
         receiver_role: 'intern',
-        title: title,
-        message: message
+        title,
+        message
       });
     }
 
@@ -175,11 +167,9 @@ class TechService {
 
   async addComment(taskId, userId, userName, comment, role) {
     const newComment = await techRepo.addComment(taskId, userId, comment);
-    // Set unread flag for the other party
     const targetFlag = role === 'admin' ? 'intern' : 'admin';
     await techRepo.setUnreadFlag(taskId, targetFlag, true);
 
-    // Create global inbox notification if intern sends a message
     if (role !== 'admin') {
       await notificationService.createNotification({
         type: 'tech_message',
@@ -190,7 +180,6 @@ class TechService {
         message: `${userName} sent a new discussion message: "${comment.length > 50 ? comment.substring(0, 50) + '...' : comment}"`
       });
     } else {
-      // Notify intern if admin sends a message
       const task = await techRepo.getTaskById(taskId);
       if (task && task.assigned_to_id) {
         await notificationService.createNotification({
@@ -209,4 +198,4 @@ class TechService {
   }
 }
 
-module.exports = new TechService();
+export default new TechService();

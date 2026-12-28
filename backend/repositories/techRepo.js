@@ -1,4 +1,4 @@
-const { pool } = require('../config/db');
+import { pool } from '../config/db.js';
 
 class TechRepo {
   // Groups
@@ -84,15 +84,15 @@ class TechRepo {
   }
 
   async updateTaskStatus(id, status) {
-    let query = 'UPDATE tech_tasks SET status = $1, updated_at = CURRENT_TIMESTAMP';
-    let params = [status, id];
-    
+    let query;
+    const params = [status, id];
+
     if (status === 'Review') {
       query = 'UPDATE tech_tasks SET status = $1, last_submitted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING *';
     } else {
       query = 'UPDATE tech_tasks SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING *';
     }
-    
+
     const res = await pool.query(query, params);
     return res.rows[0];
   }
@@ -180,15 +180,15 @@ class TechRepo {
         COUNT(*) FILTER (WHERE status = 'Todo') as todo
       FROM tech_tasks
     `);
-    
+
     return {
-      totalEmployees: parseInt(employeeCount.rows[0].count),
+      totalEmployees: parseInt(employeeCount.rows[0].count, 10),
       tasks: {
-        total: parseInt(taskStats.rows[0].total),
-        ongoing: parseInt(taskStats.rows[0].ongoing),
-        review: parseInt(taskStats.rows[0].review),
-        completed: parseInt(taskStats.rows[0].completed),
-        todo: parseInt(taskStats.rows[0].todo)
+        total: parseInt(taskStats.rows[0].total, 10),
+        ongoing: parseInt(taskStats.rows[0].ongoing, 10),
+        review: parseInt(taskStats.rows[0].review, 10),
+        completed: parseInt(taskStats.rows[0].completed, 10),
+        todo: parseInt(taskStats.rows[0].todo, 10)
       }
     };
   }
@@ -211,4 +211,4 @@ class TechRepo {
   }
 }
 
-module.exports = new TechRepo();
+export default new TechRepo();

@@ -1,6 +1,6 @@
-const { pool } = require('../config/db');
+import { pool } from '../config/db.js';
 
-module.exports = {
+export default {
   getPerformance: async () => {
     const query = `
       SELECT 
@@ -19,11 +19,11 @@ module.exports = {
       GROUP BY u.id, u.name, u.group_name, u.job_type
     `;
     const res = await pool.query(query);
-    
+
     return res.rows.map(row => {
-      const scheduled = parseInt(row.demo_scheduled) || 0;
-      const converted = parseInt(row.converted_leads) || 0;
-      const contacted = parseInt(row.contacted_leads) || 0;
+      const scheduled = parseInt(row.demo_scheduled, 10) || 0;
+      const converted = parseInt(row.converted_leads, 10) || 0;
+      const contacted = parseInt(row.contacted_leads, 10) || 0;
 
       const totalDemos = scheduled + converted;
 
@@ -34,7 +34,7 @@ module.exports = {
 
       return {
         ...row,
-        total_leads: parseInt(row.total_leads) || 0,
+        total_leads: parseInt(row.total_leads, 10) || 0,
         contacted_leads: contacted,
         demo_scheduled: totalDemos,
         converted_leads: converted,

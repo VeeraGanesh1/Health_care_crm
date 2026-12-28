@@ -1,35 +1,134 @@
 import axios from 'axios';
 import * as XLSX from "xlsx";
 
-export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+export const normalizeApiBaseUrl = (rawUrl) => {
+  const fallback = 'http://localhost:5000/api';
+  const cleaned = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!cleaned) return fallback;
+  return cleaned.endsWith('/api') ? cleaned : `${cleaned}/api`;
+};
 
-const apiClient = axios.create({
+export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);
+
+export const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json'
   }
 });
 
+const getRequestUrl = (config) => {
+  const base = (config?.baseURL || API_BASE_URL).replace(/\/+$/, '');
+  const path = config?.url ? (config.url.startsWith('/') ? config.url : `/${config.url}`) : '';
+  return `${base}${path}`;
+};
+
+export const parseApiError = (error) => {
+  const method = (error?.config?.method || 'REQUEST').toUpperCase();
+  const fullUrl = getRequestUrl(error?.config);
+
+  let category = 'UNKNOWN_ERROR';
+  let userMessage = 'An unexpected error occurred. Please try again.';
+  let status = error?.response?.status ?? null;
+
+  if (error?.code === 'ECONNABORTED' || /timeout/i.test(error?.message || '')) {
+    category = 'TIMEOUT';
+    userMessage = 'Request timed out. The server may be starting up—please try again in a moment.';
+  } else if (!error?.response) {
+    category = 'NETWORK_OR_CORS';
+    userMessage =
+      typeof navigator !== 'undefined' && navigator.onLine === false
+        ? 'No internet connection. Please check your network and try again.'
+        : 'Could not reach the server. This may be a network issue, CORS restriction, or an incorrect API URL.';
+  } else {
+    const contentType = error.response.headers?.['content-type'] || '';
+    const data = error.response.data;
+    const isJsonObject = data && typeof data === 'object' && !Array.isArray(data);
+    const serverMessage = isJsonObject && typeof data.message === 'string' ? data.message.trim() : '';
+
+    if (!isJsonObject && contentType && !contentType.includes('application/json')) {
+      category = 'UNEXPECTED_RESPONSE';
+      if (status === 404) {
+        userMessage = 'API endpoint not found (HTTP 404). Please verify the configured backend API URL.';
+      } else if (status >= 500) {
+        userMessage = `Server returned an unexpected error (HTTP ${status}). Please try again later.`;
+      } else {
+        userMessage = `Unexpected response format from server (HTTP ${status}).`;
+      }
+    } else if (status === 400) {
+      category = 'BAD_REQUEST';
+      userMessage = serverMessage || 'Invalid request. Please check your input and try again.';
+    } else if (status === 401) {
+      category = 'UNAUTHORIZED';
+      userMessage = serverMessage || 'Invalid credentials or session expired. Please sign in again.';
+    } else if (status === 403) {
+      category = 'FORBIDDEN';
+      userMessage = serverMessage || 'Access denied. You do not have permission for this action.';
+    } else if (status === 404) {
+      category = 'NOT_FOUND';
+      userMessage = serverMessage || 'The requested resource or endpoint was not found (HTTP 404).';
+    } else if (status >= 500) {
+      category = 'SERVER_ERROR';
+      userMessage = serverMessage || 'Internal server error. Please try again later.';
+    } else {
+      category = `HTTP_${status}`;
+      userMessage = serverMessage || `Request failed with status ${status}.`;
+    }
+  }
+
+  // Log safe diagnostic details (never log passwords, request bodies, or tokens)
+  console.error('[API Error]', {
+    category,
+    method,
+    url: fullUrl,
+    status,
+    code: error?.code || null,
+    message: userMessage,
+    serverMessage:
+      error?.response?.data && typeof error.response.data === 'object'
+        ? error.response.data.message || null
+        : null
+  });
+
+  return { category, status, userMessage };
+};
+
 // Auto attach token
 apiClient.interceptors.request.use(config => {
-  const token = localStorage.getItem('token'); // BUG FIX: read fresh every time
+  const token = localStorage.getItem('token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 }, error => Promise.reject(error));
 
 // Global error handling
-apiClient.interceptors.response.use(response => response, error => {
-  if (error.response?.status === 401 || error.response?.status === 403) {
-    if (localStorage.getItem('token')) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      window.location.href = '/login';
+apiClient.interceptors.response.use(
+  response => response,
+  error => {
+    const parsed = parseApiError(error);
+    error.userMessage = parsed.userMessage;
+    error.errorCategory = parsed.category;
+
+    const requestUrl = error?.config?.url || '';
+    const isAuthLoginRequest = requestUrl.includes('/auth/login');
+    const isDisabledAccount = error?.response?.data?.code === 'ACCOUNT_DISABLED';
+
+    if (
+      !isAuthLoginRequest &&
+      (parsed.status === 401 || (parsed.status === 403 && isDisabledAccount))
+    ) {
+      if (localStorage.getItem('token')) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        if (window.location.pathname !== '/') {
+          window.location.href = '/';
+        }
+      }
     }
+
+    return Promise.reject(error);
   }
-  // BUG FIX: Log all errors for debugging
-  console.error('API Error:', error.response?.status, error.response?.data);
-  return Promise.reject(error);
-});
+);
 
 export const api = {
   login: async (email, password) => {
@@ -44,6 +143,14 @@ export const api = {
     await apiClient.post('/auth/logout');
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+  },
+  updateProfile: async (id, payload) => {
+    const res = await apiClient.put(`/users/${id}/profile`, payload);
+    return res.data;
+  },
+  changePassword: async (newPassword) => {
+    const res = await apiClient.post('/auth/change-password', { newPassword });
+    return res.data;
   },
   fetchUsers: async () => {
     const res = await apiClient.get('/users');
