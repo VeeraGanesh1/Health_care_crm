@@ -85,8 +85,8 @@ export const errorHandler = (err, req, res, next) => {
     method: req.method,
     path: req.originalUrl,
     statusCode,
-    code: err.code || err.name,
-    message: err.message
+    code: err.code || err.name || 'ERROR',
+    message: err.message || message
   };
 
   if (statusCode >= 500) {

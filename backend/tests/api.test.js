@@ -2,7 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.NODE_ENV = 'test';
-process.env.CROSS_ORIGIN = 'https://healthcarecrm-rh8fswke9-gani-0b4b.vercel.app/';
+process.env.CROSS_ORIGIN = 'https://healthcarecrm-c112olu2d-gani-0b4b.vercel.app/';
 
 // Ensure DATABASE_URL & JWT_SECRET are present even in offline unit runs
 const hasRealDb = Boolean(process.env.DATABASE_URL);
@@ -89,18 +89,51 @@ test('GET /api/auth/verify with invalid token returns HTTP 401', async () => {
   assert.equal(body.success, false);
 });
 
-test('CORS allows normalized CROSS_ORIGIN and blocks unauthorized origin', async () => {
-  const allowedOrigin = 'https://healthcarecrm-rh8fswke9-gani-0b4b.vercel.app';
+test('CORS allows normalized CROSS_ORIGIN and blocks unauthorized origins', async () => {
+  const allowedOrigin = 'https://healthcarecrm-c112olu2d-gani-0b4b.vercel.app';
   const okRes = await fetch(`${baseUrl}/`, {
     headers: { Origin: allowedOrigin }
   });
   assert.equal(okRes.headers.get('access-control-allow-origin'), allowedOrigin);
+  assert.equal(okRes.headers.get('access-control-allow-credentials'), 'true');
 
   const blockedRes = await fetch(`${baseUrl}/`, {
     headers: { Origin: 'https://evil-example.com' }
   });
   assert.equal(blockedRes.headers.get('access-control-allow-origin'), null);
 
-  // Confirm DB flag was evaluated cleanly
+  // Confirm backend URL is not treated as an allowed frontend origin
+  const backendOriginRes = await fetch(`${baseUrl}/`, {
+    headers: { Origin: 'https://healthcare-crm-30mx.onrender.com' }
+  });
+  assert.equal(backendOriginRes.headers.get('access-control-allow-origin'), null);
+
   assert.equal(typeof hasRealDb, 'boolean');
+});
+
+test('OPTIONS /api/auth/login preflight handles allowed and blocked origins', async () => {
+  const allowedOrigin = 'https://healthcarecrm-c112olu2d-gani-0b4b.vercel.app';
+  const preflightOk = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: allowedOrigin,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'Content-Type, Authorization'
+    }
+  });
+  assert.equal(preflightOk.status, 204);
+  assert.equal(preflightOk.headers.get('access-control-allow-origin'), allowedOrigin);
+  assert.match(preflightOk.headers.get('access-control-allow-methods') || '', /POST/);
+  assert.match(preflightOk.headers.get('access-control-allow-headers') || '', /Content-Type/i);
+  assert.match(preflightOk.headers.get('access-control-allow-headers') || '', /Authorization/i);
+
+  const preflightBlocked = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://evil-example.com',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'Content-Type'
+    }
+  });
+  assert.equal(preflightBlocked.headers.get('access-control-allow-origin'), null);
 });
