@@ -22,32 +22,38 @@ if (process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL not found in environment variables');
 }
 
-async function seedUsers(client) {
-  try {
-    const usersToSeed = [
-      { name: 'Admin User', email: 'ganeshboddeti05@gmail.com', password: 'Ganesh@8978', role: 'admin', account_id: 'ADMIN001' }
-    ];
+async function seedAdminUser(client) {
+  const adminEmail = (process.env.ADMIN_EMAIL || '').trim();
+  const adminPassword = process.env.ADMIN_PASSWORD || '';
+  const adminName = (process.env.ADMIN_NAME || 'Admin User').trim();
+  const adminAccountId = (process.env.ADMIN_ACCOUNT_ID || 'ADMIN001').trim();
+  const forcePasswordChange = process.env.ADMIN_FORCE_PASSWORD_CHANGE === 'true';
 
-    for (const u of usersToSeed) {
-      const check = await client.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [u.email]);
-      if (check.rowCount === 0) {
-        const hash = await bcrypt.hash(u.password, 10);
-        if (u.role === 'admin') {
-          await client.query(
-            `INSERT INTO users (name, email, password_hash, role, account_id) VALUES ($1, $2, $3, $4, $5)`,
-            [u.name, u.email, hash, u.role, u.account_id]
-          );
-        } else {
-          await client.query(
-            `INSERT INTO users (name, email, password_hash, role, group_name, account_id) VALUES ($1, $2, $3, $4, $5, $6)`,
-            [u.name, u.email, hash, u.role, u.group_name, u.account_id]
-          );
-        }
-        console.log(`[Seed] Created user: ${u.email}`);
-      }
+  if (!adminEmail || !adminPassword) {
+    console.log('[Seed] Skipping admin seed: set ADMIN_EMAIL and ADMIN_PASSWORD to seed an administrator account.');
+    return;
+  }
+
+  try {
+    const existing = await client.query(
+      'SELECT id, role FROM users WHERE LOWER(email) = LOWER($1)',
+      [adminEmail]
+    );
+
+    if (existing.rowCount > 0) {
+      console.log(`[Seed] Admin account already exists for ${adminEmail} (existing password preserved).`);
+      return;
     }
+
+    const hash = await bcrypt.hash(adminPassword, 10);
+    await client.query(
+      `INSERT INTO users (name, email, password_hash, role, account_id, force_password_change, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, TRUE)`,
+      [adminName, adminEmail, hash, 'admin', adminAccountId, forcePasswordChange]
+    );
+    console.log(`[Seed] Created admin account: ${adminEmail}`);
   } catch (err) {
-    console.error('Error seeding database:', err.message);
+    console.error('[Seed] Error seeding admin account:', err.message);
   }
 }
 
@@ -61,7 +67,7 @@ export async function initDB() {
     await client.query(initSQL);
     console.log('Tables initialized successfully');
 
-    await seedUsers(client);
+    await seedAdminUser(client);
 
     await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS password_attempts INTEGER DEFAULT 0');
     await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS gender VARCHAR(20)');

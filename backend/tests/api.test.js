@@ -137,3 +137,29 @@ test('OPTIONS /api/auth/login preflight handles allowed and blocked origins', as
   });
   assert.equal(preflightBlocked.headers.get('access-control-allow-origin'), null);
 });
+
+test('CORS headers are preserved on 400, 401, and 404 error responses', async () => {
+  const allowedOrigin = 'https://healthcarecrm-c112olu2d-gani-0b4b.vercel.app';
+
+  const r404 = await fetch(`${baseUrl}/auth/login`, {
+    method: 'POST',
+    headers: { Origin: allowedOrigin, 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  assert.equal(r404.status, 404);
+  assert.equal(r404.headers.get('access-control-allow-origin'), allowedOrigin);
+
+  const r400 = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { Origin: allowedOrigin, 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  assert.equal(r400.status, 400);
+  assert.equal(r400.headers.get('access-control-allow-origin'), allowedOrigin);
+
+  const r401 = await fetch(`${baseUrl}/api/auth/verify`, {
+    headers: { Origin: allowedOrigin }
+  });
+  assert.equal(r401.status, 401);
+  assert.equal(r401.headers.get('access-control-allow-origin'), allowedOrigin);
+});
