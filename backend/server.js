@@ -20,7 +20,19 @@ import notificationRoutes from './routes/notifications.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const normalizeOrigin = (value) => String(value || '').trim().replace(/\/+$/, '');
+const normalizeOrigin = (value) => {
+  const cleaned = String(value || '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim()
+    .replace(/\/+$/, '');
+  if (!cleaned) return '';
+  try {
+    return new URL(cleaned).origin.toLowerCase();
+  } catch {
+    return cleaned.toLowerCase();
+  }
+};
 
 const buildAllowedOrigins = () => {
   const configured = (process.env.CROSS_ORIGIN || '')
@@ -103,8 +115,10 @@ export const startServer = async () => {
     const PORT = process.env.PORT || 5000;
     const server = app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
-      console.log(`[CORS] Allowed origins: ${allowedOrigins.join(', ') || '(none)'}`);
+      console.log(`[Config] NODE_ENV: ${process.env.NODE_ENV || '(unset)'}`);
       console.log(`[Config] JWT_SECRET configured: ${Boolean(process.env.JWT_SECRET)}`);
+      console.log(`[CORS] CROSS_ORIGIN raw set: ${Boolean(process.env.CROSS_ORIGIN && process.env.CROSS_ORIGIN.trim())}`);
+      console.log(`[CORS] Allowed origins: ${allowedOrigins.join(', ') || '(none)'}`);
     });
     return server;
   } catch (error) {

@@ -2,7 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.NODE_ENV = 'test';
-process.env.CROSS_ORIGIN = 'https://healthcarecrm-c112olu2d-gani-0b4b.vercel.app/';
+process.env.CROSS_ORIGIN = ' "https://HealthcareCRM-c112olu2d-gani-0b4b.vercel.app/" , https://healthcarecrm-rh8fswke9-gani-0b4b.vercel.app ';
 
 // Ensure DATABASE_URL & JWT_SECRET are present even in offline unit runs
 const hasRealDb = Boolean(process.env.DATABASE_URL);
